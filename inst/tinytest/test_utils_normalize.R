@@ -106,6 +106,47 @@ test_alternating_intensities_within_fractions <- function() {
                 info = "No normalization should occur when standard averages are equal across fractions")
 }
 
+# Test 3: Protein names as standards --------------------------------------------
+test_protein_name_standards <- function() {
+    # Converter output has PeptideSequence as character, and dataProcess has
+    # made PROTEIN a factor by the time it normalizes
+    peptides <- c("PEPTIDEA", "PEPTIDEB", "PEPTIDEC",
+                  "PEPTIDED", "PEPTIDEE", "PEPTIDEF")
+    peptide_dict <- data.table::data.table(
+        PeptideSequence = peptides,
+        PrecursorCharge = 2,
+        PEPTIDE = paste(peptides, 2, sep = "_")
+    )
+    standards <- c("STD1", "STD2")
+
+    # The standards are shifted by 0, 1, -0.5 and 2 in runs 1-4; P3 is not
+    run_shifts <- c(0, 1, -0.5, 2)
+    input <- data.table::data.table(
+        PROTEIN = factor(rep(c("STD1", "STD2", "P3"), each = 8)),
+        PEPTIDE = rep(peptide_dict$PEPTIDE, each = 4),
+        RUN = rep(1:4, 6),
+        FRACTION = 1L,
+        ABUNDANCE = c(rep(c(20, 21, 16, 18), each = 4) + rep(run_shifts, 4),
+                      rep(c(18, 19), each = 4))
+    )
+
+    output <- NULL
+    expect_silent(
+        output <- MSstats:::.normalizeGlobalStandards(input, peptide_dict, standards),
+        info = "Normalization should run with protein names as standards"
+    )
+    if (is.null(output)) return()
+
+    standard_medians <- output[PROTEIN %in% standards,
+                               list(med = median(ABUNDANCE, na.rm = TRUE)),
+                               by = c("RUN", "PROTEIN")]
+    run_medians <- standard_medians[, list(med = median(med)), by = "RUN"]
+    expect_true(
+        max(run_medians$med) - min(run_medians$med) < 1e-10,
+        info = "Every run should end with the same median over the standards"
+    )
+}
+
 standard_intensities_equal    <- rep(262144, 48)  # flat across all runs
 peptide3_intensities_baseline <- rep(262144, 48)  # non-standard reference
 test_unlabeled_standard_detected <- function() {
@@ -191,6 +232,7 @@ test_unlabeled_error_when_none_found <- function() {
 # Run tests ---------------------------------------------------------------------
 test_different_group_intensities()
 test_alternating_intensities_within_fractions()
+test_protein_name_standards()
 test_unlabeled_standard_detected()
 test_labeled_peptides_excluded_from_unlabeled_pool()
 test_unlabeled_normalization_shift()

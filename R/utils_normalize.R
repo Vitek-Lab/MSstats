@@ -213,7 +213,7 @@ MSstatsNormalize = function(input, normalization_method, peptides_dict = NULL, s
             !is.na(ABUNDANCE)
     ]
     missing_standards <- standards[
-        !standards %in% c(standards_data$PeptideSequence, standards_data$PROTEIN)
+        !standards %in% c(standards_data$PeptideSequence, as.character(standards_data$PROTEIN))
     ]
     if (length(missing_standards) > 0) {
         msg <- paste("Global standard peptides or proteins,",
