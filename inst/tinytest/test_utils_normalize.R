@@ -147,6 +147,84 @@ test_protein_name_standards <- function() {
     )
 }
 
+# Test 4: Factor peptide sequences as standards ---------------------------------
+test_factor_peptide_standards <- function() {
+    # Example datasets such as DDARawData store PeptideSequence as a factor
+    peptides <- c("PEPTIDEA", "PEPTIDEB", "PEPTIDEC",
+                  "PEPTIDED", "PEPTIDEE", "PEPTIDEF")
+    peptide_dict <- data.table::data.table(
+        PeptideSequence = factor(peptides),
+        PrecursorCharge = 2,
+        PEPTIDE = paste(peptides, 2, sep = "_")
+    )
+    standards <- c("PEPTIDEA", "PEPTIDEC")
+
+    run_shifts <- c(0, 1, -0.5, 2)
+    input <- data.table::data.table(
+        PROTEIN = factor(rep(c("STD1", "STD2", "P3"), each = 8)),
+        PEPTIDE = rep(peptide_dict$PEPTIDE, each = 4),
+        RUN = rep(1:4, 6),
+        FRACTION = 1L,
+        ABUNDANCE = c(rep(c(20, 21, 16, 18), each = 4) + rep(run_shifts, 4),
+                      rep(c(18, 19), each = 4))
+    )
+
+    output <- NULL
+    expect_silent(
+        output <- MSstats:::.normalizeGlobalStandards(input, peptide_dict, standards),
+        info = "Normalization should run with factor peptide sequences as standards"
+    )
+    if (is.null(output)) return()
+
+    run_medians <- output[PEPTIDE %in% paste(standards, 2, sep = "_"),
+                          list(med = median(ABUNDANCE, na.rm = TRUE)),
+                          by = "RUN"]
+    expect_true(
+        max(run_medians$med) - min(run_medians$med) < 1e-10,
+        info = "Every run should end with the same median over the standards"
+    )
+}
+
+# Test 5: A peptide and a protein standard with the same factor code ------------
+test_peptide_and_protein_standards_same_code <- function() {
+    # PEPTIDEA and STD2 are both the first level of their factor
+    peptides <- c("PEPTIDEA", "PEPTIDEB", "PEPTIDEC",
+                  "PEPTIDED", "PEPTIDEE", "PEPTIDEF")
+    peptide_dict <- data.table::data.table(
+        PeptideSequence = factor(peptides),
+        PrecursorCharge = 2,
+        PEPTIDE = paste(peptides, 2, sep = "_")
+    )
+    standards <- c("PEPTIDEA", "STD2")
+
+    # PEPTIDEA is shifted by 0, 2, 0, 2 and STD2 by 0, 0, 1, 1 in runs 1-4
+    input <- data.table::data.table(
+        PROTEIN = factor(rep(c("STD1", "STD2", "P3"), each = 8),
+                         levels = c("STD2", "STD1", "P3")),
+        PEPTIDE = rep(peptide_dict$PEPTIDE, each = 4),
+        RUN = rep(1:4, 6),
+        FRACTION = 1L,
+        ABUNDANCE = c(rep(c(20, 21), each = 4) + rep(c(0, 2, 0, 2), 2),
+                      rep(c(16, 18), each = 4) + rep(c(0, 0, 1, 1), 2),
+                      rep(c(18, 19), each = 4))
+    )
+
+    output <- NULL
+    expect_silent(
+        output <- MSstats:::.normalizeGlobalStandards(input, peptide_dict, standards),
+        info = "Normalization should run with a peptide and a protein as standards"
+    )
+    if (is.null(output)) return()
+
+    shifts <- merge(input[PROTEIN == "P3", list(RUN, PEPTIDE, before = ABUNDANCE)],
+                    output[PROTEIN == "P3", list(RUN, PEPTIDE, after = ABUNDANCE)],
+                    by = c("RUN", "PEPTIDE"))[, list(shift = mean(after - before)), by = "RUN"]
+    expect_equal(
+        shifts[order(RUN)]$shift, c(0.75, -0.25, 0.25, -0.75),
+        info = "PEPTIDEA and STD2 should count as two separate standards"
+    )
+}
+
 standard_intensities_equal    <- rep(262144, 48)  # flat across all runs
 peptide3_intensities_baseline <- rep(262144, 48)  # non-standard reference
 test_unlabeled_standard_detected <- function() {
@@ -233,6 +311,8 @@ test_unlabeled_error_when_none_found <- function() {
 test_different_group_intensities()
 test_alternating_intensities_within_fractions()
 test_protein_name_standards()
+test_factor_peptide_standards()
+test_peptide_and_protein_standards_same_code()
 test_unlabeled_standard_detected()
 test_labeled_peptides_excluded_from_unlabeled_pool()
 test_unlabeled_normalization_shift()

@@ -213,7 +213,7 @@ MSstatsNormalize = function(input, normalization_method, peptides_dict = NULL, s
             !is.na(ABUNDANCE)
     ]
     missing_standards <- standards[
-        !standards %in% c(standards_data$PeptideSequence, as.character(standards_data$PROTEIN))
+        !standards %in% c(as.character(standards_data$PeptideSequence), as.character(standards_data$PROTEIN))
     ]
     if (length(missing_standards) > 0) {
         msg <- paste("Global standard peptides or proteins,",
@@ -223,8 +223,8 @@ MSstatsNormalize = function(input, normalization_method, peptides_dict = NULL, s
         stop(msg)
     }
     standards_data[, standard := ifelse(!is.na(PeptideSequence) & PeptideSequence %in% standards,
-                                        PeptideSequence,
-                                        PROTEIN)]
+                                        as.character(PeptideSequence),
+                                        as.character(PROTEIN))]
     if (is_unlabeled) {
         run_summaries <- standards_data[,
                                         list(median_by_run = median(ABUNDANCE, na.rm = TRUE)),
