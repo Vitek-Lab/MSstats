@@ -231,7 +231,7 @@ MSstatsPrepareForDataProcess = function(input, log_base, fix_missing) {
                     value = paste(input$FRAGMENTION,
                                   input$PRODUCTCHARGE, sep = "_"))
     
-    if (data.table::uniqueN(input$ISOTOPELABELTYPE) > 2) {
+    if (data.table::uniqueN(input$ISOTOPELABELTYPE, na.rm = TRUE) > 2) {
         getOption("MSstatsLog")(
           "ERROR",  paste(
             "There are more than two levels of labeling.",
