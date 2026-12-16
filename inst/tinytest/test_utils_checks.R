@@ -90,3 +90,19 @@ expect_equal(
     levels(result_na_l_h$ISOTOPELABELTYPE), c("H", "L"),
     info = "label_map: factor levels for H/L input must still be c('H', 'L')"
 )
+
+label_input <- data.table::as.data.table(DDARawData)
+label_input$IsotopeLabelType <- rep(c("H", "L", NA), length.out = nrow(label_input))
+result_h_l_na <- MSstatsPrepareForDataProcess(label_input, 2, NULL)
+expect_true(
+    any(is.na(result_h_l_na$LABEL)),
+    info = "H/L/NA labels pass unique label count check, NA is not counted"
+)
+
+label_input$IsotopeLabelType <- rep(c("H", "L", "M"), length.out = nrow(label_input))
+
+expect_error(
+    MSstatsPrepareForDataProcess(label_input, 2, NULL),
+    pattern = "only proper for label-free or with reference peptide",
+    info = "Three non-missing label types must fail the unique label count check"
+)
