@@ -50,13 +50,12 @@ Kohler et al, Nature Protocols 19, 2915–2938 (2024).
 
 To install this package, start R (version “4.0”) and enter:
 
-``` {r code Installation}
+``` {r code Installation, eval = FALSE}
 if (!requireNamespace("BiocManager", quietly = TRUE))
     install.packages("BiocManager")
 
 BiocManager::install("MSstats")
 library(MSstats)
-library(ggplot2)
 ```
 
 ## __1. Workflow__
