@@ -195,9 +195,9 @@ expect_true(
 
 # Sparse design matrix in the CG fit ------------------------------------------
 # .fitSurvivalCG builds its design matrix with Matrix::sparse.model.matrix so
-# the Hessian crossprod is cheap regardless of BLAS. These tests pin that the
-# sparse path matches the dense one and that columns line up with
-# model.matrix, which predict.survreg uses on new data.
+# the Hessian crossprod is cheap regardless of BLAS. These tests verify
+# results are identical whether sparse or non-sparse matrices are used
+# with the AFT imputation functions
 
 for (is_labeled in c(FALSE, TRUE)) {
     sparse_case_input <- make_survival_input(
