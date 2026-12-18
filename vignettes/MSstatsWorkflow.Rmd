@@ -511,8 +511,6 @@ from the model.
 
 ``` {r GroupComparisonQCplots, results='hide', message=FALSE, warning=FALSE}
 
-source("..//R//groupComparisonQCPlots.R")
-
 groupComparisonQCPlots(data=model, type="QQPlots", address=FALSE, 
                        which.Protein = "P0ABU9")
 
