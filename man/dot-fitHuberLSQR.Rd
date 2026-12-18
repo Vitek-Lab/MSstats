@@ -5,7 +5,10 @@
 \title{Wrapper to fit robust linear model for one protein with a matrix-free
 LSQR-based solver instead of \code{MASS::rlm}'s QR-based one}
 \usage{
-.fitHuberLSQR(input)
+.fitHuberLSQR(input, verbose = FALSE)
+}
+\arguments{
+\item{verbose}{passed to \code{.fitRobustRunFeatureModel}}
 }
 \value{
 list, see \code{.fitRobustRunFeatureModel}

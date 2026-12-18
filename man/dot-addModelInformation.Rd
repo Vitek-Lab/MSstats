@@ -4,13 +4,15 @@
 \alias{.addModelInformation}
 \title{Add model information}
 \usage{
-.addModelInformation(input, method = "highQuality")
+.addModelInformation(input, method = "highQuality", verbose = FALSE)
 }
 \arguments{
 \item{input}{data.table}
 
 \item{method}{"highQuality" or "highQuality-lsqr", see
 \code{.selectHighQualityFeatures}}
+
+\item{verbose}{passed to \code{.calculateProteinVariance}}
 }
 \value{
 data.table

@@ -7,7 +7,8 @@
 .flagUninformativeSingleLabel(
   input,
   min_feature_count = 2,
-  method = "highQuality"
+  method = "highQuality",
+  verbose = FALSE
 )
 }
 \arguments{
@@ -18,6 +19,9 @@
 \item{method}{"highQuality" (default, \code{MASS::rlm}/QR-based robust
 fit) or "highQuality-lsqr" (matrix-free LSQR-based robust fit, see
 \code{.fitHuberLSQR})}
+
+\item{verbose}{if \code{TRUE}, \code{message()} fitting diagnostics, see
+\code{MSstatsSelectFeatures}}
 }
 \value{
 data.table

@@ -394,6 +394,55 @@
 }
 
 
+#' Count connected components of a run-feature design
+#'
+#' Treats runs and features as the two node sets of a bipartite graph, with
+#' an edge for every observation linking its run and its feature. The
+#' design \code{1 + run + feature} (treatment coding, no empty levels) has
+#' rank \code{num_runs + num_features - num_components}, so it has full
+#' column rank only when there is exactly one component. For example, runs
+#' 1-2 measuring only features 1-2 and runs 3-4 measuring only features 3-4
+#' give two components: the offset between the two groups cannot be
+#' attributed to runs or to features.
+#'
+#' @param run,feature grouping vectors of the same length, one entry per
+#' observation
+#' @return integer, the number of connected components (0 for no
+#' observations)
+#' @keywords internal
+.countRunFeatureComponents = function(run, feature) {
+    if (length(run) == 0) {
+        return(0L)
+    }
+    run_index = as.integer(factor(run))
+    feature_index = as.integer(factor(feature))
+    # Label propagation: every node takes the smallest label among its
+    # neighbors' labels until nothing changes; each component ends up with
+    # one label (the smallest run index in it).
+    run_label = seq_len(max(run_index))
+    repeat {
+        feature_label = as.vector(tapply(run_label[run_index], feature_index, min))
+        new_run_label = as.vector(tapply(feature_label[feature_index], run_index, min))
+        if (identical(new_run_label, run_label)) break
+        run_label = new_run_label
+    }
+    length(unique(run_label))
+}
+
+
+#' Check whether a .solveLeastSquares result is unusable
+#'
+#' @param stop_reason the \code{stop_reason} returned by
+#' \code{.solveLeastSquares}
+#' @return \code{TRUE} if the solver stopped without reaching a solution
+#' within tolerance (iteration limit hit or the matrix is too
+#' ill-conditioned), else \code{FALSE}
+#' @keywords internal
+.isLeastSquaresFailure = function(stop_reason) {
+    stop_reason %in% c("reached max iterations", "matrix too ill-conditioned")
+}
+
+
 #' Fit a robust (Huber) regression of log2inty on run and feature without
 #' building the design matrix
 #'
@@ -424,11 +473,15 @@
 #' (observations and coefficients) and the number of LSQR iterations taken
 #' by every \code{.solveLeastSquares} call, plus a summary once the
 #' reweighting loop finishes - useful for seeing how LSQR scales
+#' @param lsqr_max_iterations iteration limit passed to every
+#' \code{.solveLeastSquares} call (\code{NULL} uses its default)
 #'
 #' @return list with elements \code{coefficients}, \code{residuals},
 #' \code{fitted.values}, \code{scale}, \code{df.residual}, \code{rank} and
 #' \code{converged} (named to match the corresponding \code{MASS::rlm}
-#' fields)
+#' fields). \code{converged} is \code{FALSE} if any \code{.solveLeastSquares}
+#' call stops without a solution (see \code{.isLeastSquaresFailure}); the
+#' reweighting loop stops at that point.
 #' @importFrom MASS psi.huber
 #' @importFrom stats mad pnorm dnorm
 #' @keywords internal
@@ -437,7 +490,8 @@
                                      huber_threshold = 1.345,
                                      max_iterations = 20,
                                      convergence_tolerance = 1e-4,
-                                     verbose = FALSE) {
+                                     verbose = FALSE,
+                                     lsqr_max_iterations = NULL) {
     num_observations = length(log2inty)
     design = .buildRunFeatureDesign(run, feature, run_levels, feature_levels)
     num_coefficients = design$num_coefficients
@@ -447,7 +501,9 @@
 
     # Start from the ordinary (unweighted) least-squares fit.
     lsqr_fit = .solveLeastSquares(design$multiply, design$multiply_transposed,
-                                  log2inty, num_coefficients)
+                                  log2inty, num_coefficients,
+                                  max_iterations = lsqr_max_iterations)
+    initial_fit_failed = .isLeastSquaresFailure(lsqr_fit$stop_reason)
     coefficients = lsqr_fit$solution
     total_lsqr_iterations = total_lsqr_iterations + lsqr_fit$iterations
     if (verbose) {
@@ -469,7 +525,10 @@
 
     converged = FALSE
     iteration = 0
-    for (iteration in seq_len(max_iterations)) {
+    # A failed initial fit leaves nothing to reweight: skip the loop and
+    # report converged = FALSE.
+    num_irls_iterations = if (initial_fit_failed) 0 else max_iterations
+    for (iteration in seq_len(num_irls_iterations)) {
         previous_residuals = residuals
 
         # Re-estimate the scale, capping each residual at the threshold.
@@ -486,7 +545,8 @@
         lsqr_fit = .solveLeastSquares(weighted_design$multiply,
                                       weighted_design$multiply_transposed,
                                       sqrt(weights) * log2inty,
-                                      num_coefficients)
+                                      num_coefficients,
+                                      max_iterations = lsqr_max_iterations)
         coefficients = lsqr_fit$solution
         total_lsqr_iterations = total_lsqr_iterations + lsqr_fit$iterations
         if (verbose) {
@@ -494,6 +554,10 @@
                 "[HQ-LSQR] irls iter %d: %d observations, %d coefficients, lsqr iterations = %d (%s)",
                 iteration, num_observations, num_coefficients,
                 lsqr_fit$iterations, lsqr_fit$stop_reason))
+        }
+        if (.isLeastSquaresFailure(lsqr_fit$stop_reason)) {
+            converged = FALSE
+            break
         }
         fitted = design$multiply(coefficients)
         residuals = log2inty - fitted

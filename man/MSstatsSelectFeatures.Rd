@@ -4,7 +4,13 @@
 \alias{MSstatsSelectFeatures}
 \title{Feature selection before feature-level data summarization}
 \usage{
-MSstatsSelectFeatures(input, method, top_n = 3, min_feature_count = 2)
+MSstatsSelectFeatures(
+  input,
+  method,
+  top_n = 3,
+  min_feature_count = 2,
+  verbose = FALSE
+)
 }
 \arguments{
 \item{input}{data.table}
@@ -19,6 +25,11 @@ QR-based one (see \code{.fitHuberLSQR}).}
 
 \item{min_feature_count}{number of quality features for "highQuality" /
 "highQuality-lsqr" method}
+
+\item{verbose}{if \code{TRUE}, \code{message()} diagnostics for the
+"highQuality" / "highQuality-lsqr" methods: problem size and elapsed time
+per label, plus (for "highQuality-lsqr") the number of LSQR iterations
+taken by every least-squares solve. See \code{.fitRobustRunFeatureModel}.}
 }
 \value{
 data.table

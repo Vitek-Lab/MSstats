@@ -67,28 +67,43 @@ expect_equal(fit_mass$s, fit_lsqr$scale, tolerance = 1e-4)
 expect_equal(unname(residuals(fit_mass)), unname(fit_lsqr$residuals), tolerance = 1e-4)
 expect_equal(fit_lsqr$df.residual, nrow(model.matrix(fit_mass)) - ncol(model.matrix(fit_mass)))
 
-# Test 6: if a caller passes a run/feature level with zero surviving
-# observations, .fitRobustRunFeatureModel still handles it gracefully (no
-# error, minimum-norm solution). .fitHuberLSQR no longer does this; see Test 7.
+# Test 6: only a run is missing, with explicit levels. The caller passes
+# run_levels that still include run6, but every run6 observation is NA and
+# dropped, so run6 becomes an all-zero design column. .fitRobustRunFeatureModel
+# still handles it (no error, minimum-norm solution) and keeps that column in
+# rank. .fitHuberLSQR never passes empty levels; see Test 7.
 # ------------------------------------------------------------------------------
-na_rows = which(run2 == "run6")
+all_run_levels = sort(unique(run2)) # includes run6
+all_feature_levels = sort(unique(feature2))
 y3 = y2
-y3[na_rows] = NA
+y3[run2 == "run6"] = NA
 keep = !is.na(y3)
+expect_false("run6" %in% run2[keep])
 fit_edge = MSstats:::.fitRobustRunFeatureModel(y3[keep], run2[keep], feature2[keep],
-                                               run_levels = sort(unique(run2)),
-                                               feature_levels = sort(unique(feature2)))
+                                               run_levels = all_run_levels,
+                                               feature_levels = all_feature_levels)
 expect_true(fit_edge$converged)
 expect_false(anyNA(fit_edge$coefficients))
 full_design_df = data.frame(run2 = run2, feature2 = feature2)
 expect_equal(fit_edge$rank, ncol(model.matrix(~ run2 + feature2, full_design_df)))
 
-# Test 7: regression test - .fitHuberLSQR matches MASS::rlm when a run and a
-# feature are entirely missing for a protein. Levels used to be taken from the
-# full column (including all-NA rows), adding all-zero design columns that
-# understated df.residual and inflated the Huber scale. Because squeezeVar and
-# the noisy-feature quantile cutoff pool across proteins, that one-protein
-# mismatch flipped feature_quality for other proteins on large datasets.
+# Test 6b: only a feature is missing, with explicit levels. Same as Test 6,
+# but feat5 is the level with no observed rows.
+# ------------------------------------------------------------------------------
+y4 = y2
+y4[feature2 == "feat5"] = NA
+keep_feature = !is.na(y4)
+expect_false("feat5" %in% feature2[keep_feature])
+fit_edge_feature = MSstats:::.fitRobustRunFeatureModel(
+    y4[keep_feature], run2[keep_feature], feature2[keep_feature],
+    run_levels = all_run_levels, feature_levels = all_feature_levels)
+expect_true(fit_edge_feature$converged)
+expect_false(anyNA(fit_edge_feature$coefficients))
+expect_equal(fit_edge_feature$rank,
+             ncol(model.matrix(~ run2 + feature2, full_design_df)))
+
+# Test 7: .fitHuberLSQR matches MASS::rlm when a run and a feature are
+# entirely missing for a protein.
 set.seed(7)
 protein_data = data.table::CJ(run = paste0("run", 1:6), feature = paste0("feat", 1:5))
 protein_data[, log2inty := 20 + rnorm(.N, sd = 0.3)]
@@ -103,3 +118,53 @@ expect_equal(fit_lsqr_na$df.residual, summary(fit_mass_na)$df[2])
 expect_equal(fit_lsqr_na$scale, summary(fit_mass_na)$sigma, tolerance = 1e-4)
 expect_equal(unname(fit_lsqr_na$residuals), unname(residuals(fit_mass_na)),
              tolerance = 1e-4)
+
+# Test 8: .countRunFeatureComponents ----------------------------------------
+expect_equal(MSstats:::.countRunFeatureComponents(run, feature), 1L)
+expect_equal(MSstats:::.countRunFeatureComponents(character(0), character(0)), 0L)
+expect_equal(MSstats:::.countRunFeatureComponents(rep("r1", 3), c("f1", "f2", "f3")), 1L)
+# Two blocks: runs 1-2 x features 1-2 and runs 3-4 x features 3-4.
+blocks = rbind(data.table::CJ(run = c("run1", "run2"), feature = c("feat1", "feat2")),
+               data.table::CJ(run = c("run3", "run4"), feature = c("feat3", "feat4")))
+expect_equal(MSstats:::.countRunFeatureComponents(blocks$run, blocks$feature), 2L)
+# One shared observation (run3 x feat1) joins the blocks.
+joined = rbind(blocks, data.table::data.table(run = "run3", feature = "feat1"))
+expect_equal(MSstats:::.countRunFeatureComponents(joined$run, joined$feature), 1L)
+# A chain that needs several propagation passes: r1-f1-r2-f2-r3-f3-r4.
+chain_run = c("r4", "r3", "r3", "r2", "r2", "r1")
+chain_feature = c("f3", "f3", "f2", "f2", "f1", "f1")
+expect_equal(MSstats:::.countRunFeatureComponents(chain_run, chain_feature), 1L)
+expect_equal(MSstats:::.countRunFeatureComponents(c("r1", "r2", "r3"),
+                                                   c("f1", "f2", "f3")), 3L)
+
+# Test 9: a disconnected design fails under both methods --------------------
+# e.g. a DIA protein where runs 1-2 measure features 1-2 and runs 3-4
+# measure features 3-4. MASS::rlm stops ("'x' is singular"); .fitHuberLSQR
+# must stop too, so .calculateProteinVariance returns NA for both methods.
+set.seed(9)
+disconnected = data.table::copy(blocks)
+disconnected[, log2inty := 20 + rnorm(.N, sd = 0.3)]
+expect_error(MASS::rlm(log2inty ~ run + feature, data = disconnected,
+                       scale.est = "Huber"))
+expect_error(MSstats:::.fitHuberLSQR(disconnected), "disconnected")
+# NA rows must not count as connections: run3 x feat1 is present but NA.
+disconnected_na = rbind(disconnected,
+                        data.table::data.table(run = "run3", feature = "feat1",
+                                               log2inty = NA_real_))
+expect_error(MSstats:::.fitHuberLSQR(disconnected_na), "disconnected")
+variance_input = data.table::copy(disconnected)
+variance_input[, `:=`(protein = "prot1", is_lowcvr = FALSE, unrep = FALSE)]
+for (method in c("highQuality", "highQuality-lsqr")) {
+    variance = MSstats:::.calculateProteinVariance(variance_input, method)
+    expect_true(all(is.na(unlist(variance))), info = method)
+}
+
+# Test 10: an LSQR solve that stops without a solution makes the fit
+# non-converged ----------------------------------------------------------------
+fit_capped = MSstats:::.fitRobustRunFeatureModel(y2, run2, feature2,
+                                                 lsqr_max_iterations = 1)
+expect_false(fit_capped$converged)
+expect_true(MSstats:::.isLeastSquaresFailure("reached max iterations"))
+expect_true(MSstats:::.isLeastSquaresFailure("matrix too ill-conditioned"))
+expect_false(MSstats:::.isLeastSquaresFailure("least squares solution found"))
+expect_false(MSstats:::.isLeastSquaresFailure("exact solution found"))

@@ -4,7 +4,7 @@
 \alias{.calculateProteinVariance}
 \title{Calculate protein variances}
 \usage{
-.calculateProteinVariance(input, method = "highQuality")
+.calculateProteinVariance(input, method = "highQuality", verbose = FALSE)
 }
 \arguments{
 \item{input}{data.table}
@@ -12,6 +12,12 @@
 \item{method}{"highQuality" (default, \code{MASS::rlm}/QR-based robust
 fit via \code{.fitHuber}) or "highQuality-lsqr" (matrix-free LSQR-based
 robust fit via \code{.fitHuberLSQR})}
+
+\item{verbose}{if \code{TRUE}, \code{message()} the number of
+observations, number of parameters and runtime of each protein's robust
+fit (\code{.fitHuber} or \code{.fitHuberLSQR}); for "highQuality-lsqr"
+LSQR iteration diagnostics are also logged, see
+\code{.fitRobustRunFeatureModel}}
 }
 \value{
 list of residuals, degress of freedom and variances

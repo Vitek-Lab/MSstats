@@ -13,7 +13,9 @@ building the design matrix}
   feature_levels = NULL,
   huber_threshold = 1.345,
   max_iterations = 20,
-  convergence_tolerance = 1e-04
+  convergence_tolerance = 1e-04,
+  verbose = FALSE,
+  lsqr_max_iterations = NULL
 )
 }
 \arguments{
@@ -33,12 +35,22 @@ larger than this many scale units get downweighted (\code{k2} in
 
 \item{convergence_tolerance}{stop once the relative change in residuals
 between iterations is below this (\code{acc} in \code{MASS::rlm})}
+
+\item{verbose}{if \code{TRUE}, \code{message()} the problem size
+(observations and coefficients) and the number of LSQR iterations taken
+by every \code{.solveLeastSquares} call, plus a summary once the
+reweighting loop finishes - useful for seeing how LSQR scales}
+
+\item{lsqr_max_iterations}{iteration limit passed to every
+\code{.solveLeastSquares} call (\code{NULL} uses its default)}
 }
 \value{
 list with elements \code{coefficients}, \code{residuals},
 \code{fitted.values}, \code{scale}, \code{df.residual}, \code{rank} and
 \code{converged} (named to match the corresponding \code{MASS::rlm}
-fields)
+fields). \code{converged} is \code{FALSE} if any \code{.solveLeastSquares}
+call stops without a solution (see \code{.isLeastSquaresFailure}); the
+reweighting loop stops at that point.
 }
 \description{
 Reimplements the "M" estimation / "Huber" scale-estimate branch of
