@@ -39,7 +39,7 @@ backward error, default 1e-10 (\code{atol}/\code{btol} in scipy)}
 \item{max_condition_number}{stop if the estimated condition number of A
 exceeds this, default 1e8}
 
-\item{max_iterations}{maximum number of iterations, default
+\item{max_iterations}{maximum number of iterations (at least 1), default
 \code{4 * num_unknowns}}
 }
 \value{

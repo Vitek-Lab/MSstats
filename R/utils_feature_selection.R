@@ -11,7 +11,7 @@
 #' "highQuality-lsqr" method
 #' @param verbose if \code{TRUE}, \code{message()} diagnostics for the
 #' "highQuality" / "highQuality-lsqr" methods: problem size and elapsed time
-#' per label, plus (for "highQuality-lsqr") the number of LSQR iterations
+#' per protein, plus (for "highQuality-lsqr") the number of LSQR iterations
 #' taken by every least-squares solve. See \code{.fitRobustRunFeatureModel}.
 #'
 #' @return data.table
@@ -351,7 +351,7 @@ MSstatsSelectFeatures = function(input, method, top_n = 3, min_feature_count = 2
     # Huber scale estimate.
     # A disconnected run-feature design is rank deficient. MASS::rlm stops
     # with "'x' is singular" there, so stop too and let the caller return NA.
-    if (.countRunFeatureComponents(input$run[valid], input$feature[valid]) > 1L) {
+    if (!.isRunFeatureDesignConnected(input$run[valid], input$feature[valid])) {
         stop("run-feature design is disconnected (rank deficient)")
     }
     .fitRobustRunFeatureModel(input$log2inty[valid], input$run[valid], input$feature[valid],

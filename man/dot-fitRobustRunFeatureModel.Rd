@@ -41,7 +41,7 @@ between iterations is below this (\code{acc} in \code{MASS::rlm})}
 by every \code{.solveLeastSquares} call, plus a summary once the
 reweighting loop finishes - useful for seeing how LSQR scales}
 
-\item{lsqr_max_iterations}{iteration limit passed to every
+\item{lsqr_max_iterations}{iteration limit (at least 1) passed to every
 \code{.solveLeastSquares} call (\code{NULL} uses its default)}
 }
 \value{
@@ -50,7 +50,8 @@ list with elements \code{coefficients}, \code{residuals},
 \code{converged} (named to match the corresponding \code{MASS::rlm}
 fields). \code{converged} is \code{FALSE} if any \code{.solveLeastSquares}
 call stops without a solution (see \code{.isLeastSquaresFailure}); the
-reweighting loop stops at that point.
+reweighting loop stops at that point and the returned fields describe the
+last successful fit.
 }
 \description{
 Reimplements the "M" estimation / "Huber" scale-estimate branch of

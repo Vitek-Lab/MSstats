@@ -28,7 +28,7 @@ QR-based one (see \code{.fitHuberLSQR}).}
 
 \item{verbose}{if \code{TRUE}, \code{message()} diagnostics for the
 "highQuality" / "highQuality-lsqr" methods: problem size and elapsed time
-per label, plus (for "highQuality-lsqr") the number of LSQR iterations
+per protein, plus (for "highQuality-lsqr") the number of LSQR iterations
 taken by every least-squares solve. See \code{.fitRobustRunFeatureModel}.}
 }
 \value{

@@ -119,23 +119,23 @@ expect_equal(fit_lsqr_na$scale, summary(fit_mass_na)$sigma, tolerance = 1e-4)
 expect_equal(unname(fit_lsqr_na$residuals), unname(residuals(fit_mass_na)),
              tolerance = 1e-4)
 
-# Test 8: .countRunFeatureComponents ----------------------------------------
-expect_equal(MSstats:::.countRunFeatureComponents(run, feature), 1L)
-expect_equal(MSstats:::.countRunFeatureComponents(character(0), character(0)), 0L)
-expect_equal(MSstats:::.countRunFeatureComponents(rep("r1", 3), c("f1", "f2", "f3")), 1L)
+# Test 8: .isRunFeatureDesignConnected -------------------------------------
+expect_true(MSstats:::.isRunFeatureDesignConnected(run, feature))
+expect_true(MSstats:::.isRunFeatureDesignConnected(character(0), character(0)))
+expect_true(MSstats:::.isRunFeatureDesignConnected(rep("r1", 3), c("f1", "f2", "f3")))
 # Two blocks: runs 1-2 x features 1-2 and runs 3-4 x features 3-4.
 blocks = rbind(data.table::CJ(run = c("run1", "run2"), feature = c("feat1", "feat2")),
                data.table::CJ(run = c("run3", "run4"), feature = c("feat3", "feat4")))
-expect_equal(MSstats:::.countRunFeatureComponents(blocks$run, blocks$feature), 2L)
+expect_false(MSstats:::.isRunFeatureDesignConnected(blocks$run, blocks$feature))
 # One shared observation (run3 x feat1) joins the blocks.
 joined = rbind(blocks, data.table::data.table(run = "run3", feature = "feat1"))
-expect_equal(MSstats:::.countRunFeatureComponents(joined$run, joined$feature), 1L)
+expect_true(MSstats:::.isRunFeatureDesignConnected(joined$run, joined$feature))
 # A chain that needs several propagation passes: r1-f1-r2-f2-r3-f3-r4.
 chain_run = c("r4", "r3", "r3", "r2", "r2", "r1")
 chain_feature = c("f3", "f3", "f2", "f2", "f1", "f1")
-expect_equal(MSstats:::.countRunFeatureComponents(chain_run, chain_feature), 1L)
-expect_equal(MSstats:::.countRunFeatureComponents(c("r1", "r2", "r3"),
-                                                   c("f1", "f2", "f3")), 3L)
+expect_true(MSstats:::.isRunFeatureDesignConnected(chain_run, chain_feature))
+expect_false(MSstats:::.isRunFeatureDesignConnected(c("r1", "r2", "r3"),
+                                                     c("f1", "f2", "f3")))
 
 # Test 9: a disconnected design fails under both methods --------------------
 # e.g. a DIA protein where runs 1-2 measure features 1-2 and runs 3-4
@@ -168,3 +168,25 @@ expect_true(MSstats:::.isLeastSquaresFailure("reached max iterations"))
 expect_true(MSstats:::.isLeastSquaresFailure("matrix too ill-conditioned"))
 expect_false(MSstats:::.isLeastSquaresFailure("least squares solution found"))
 expect_false(MSstats:::.isLeastSquaresFailure("exact solution found"))
+
+# Test 11: a failed weighted solve leaves a consistent fit, and an LSQR
+# iteration limit below 1 is rejected ------------------------------------------
+# Every cell of this 2x2 design sums to zero, so the initial fit is exact
+# (t(A) %*% y is zero) but the first weighted solve hits the 1-iteration cap.
+capped_data = data.table::CJ(run = c("r1", "r2"), feature = c("f1", "f2"), rep = 1:5)
+capped_data[, log2inty := rep(c(1, 1, 2, 4, -8), 4)]
+fit_weighted_fail = MSstats:::.fitRobustRunFeatureModel(
+    capped_data$log2inty, capped_data$run, capped_data$feature,
+    lsqr_max_iterations = 1)
+capped_design = MSstats:::.buildRunFeatureDesign(capped_data$run, capped_data$feature)
+expect_false(fit_weighted_fail$converged)
+expect_equal(fit_weighted_fail$fitted.values,
+             capped_design$multiply(fit_weighted_fail$coefficients))
+expect_equal(fit_weighted_fail$residuals,
+             capped_data$log2inty - fit_weighted_fail$fitted.values)
+expect_error(MSstats:::.solveLeastSquares(multiply, multiply_transposed, b,
+                                          ncol(A), max_iterations = 0),
+             "at least 1")
+expect_error(MSstats:::.fitRobustRunFeatureModel(y2, run2, feature2,
+                                                 lsqr_max_iterations = 0),
+             "at least 1")

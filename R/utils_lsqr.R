@@ -75,7 +75,7 @@
 #' backward error, default 1e-10 (\code{atol}/\code{btol} in scipy)
 #' @param max_condition_number stop if the estimated condition number of A
 #' exceeds this, default 1e8
-#' @param max_iterations maximum number of iterations, default
+#' @param max_iterations maximum number of iterations (at least 1), default
 #' \code{4 * num_unknowns}
 #'
 #' @return list with elements \code{solution} (solution vector),
@@ -105,6 +105,9 @@
                               max_iterations = NULL) {
     if (is.null(max_iterations)) {
         max_iterations = 4L * num_unknowns
+    }
+    if (max_iterations < 1) {
+        stop("max_iterations must be at least 1")
     }
     machine_epsilon = .Machine$double.eps
     min_inverse_condition = if (max_condition_number > 0) 1 / max_condition_number else 0
@@ -394,25 +397,26 @@
 }
 
 
-#' Count connected components of a run-feature design
+#' Check whether a run-feature design is connected
 #'
 #' Treats runs and features as the two node sets of a bipartite graph, with
 #' an edge for every observation linking its run and its feature. The
 #' design \code{1 + run + feature} (treatment coding, no empty levels) has
-#' rank \code{num_runs + num_features - num_components}, so it has full
-#' column rank only when there is exactly one component. For example, runs
-#' 1-2 measuring only features 1-2 and runs 3-4 measuring only features 3-4
-#' give two components: the offset between the two groups cannot be
-#' attributed to runs or to features.
+#' rank \code{num_runs + num_features - num_components}, where
+#' \code{num_components} is the number of connected components of that
+#' graph, so it has full column rank only when the graph is connected. For
+#' example, runs 1-2 measuring only features 1-2 and runs 3-4 measuring only
+#' features 3-4 give two components: the offset between the two groups
+#' cannot be attributed to runs or to features.
 #'
 #' @param run,feature grouping vectors of the same length, one entry per
 #' observation
-#' @return integer, the number of connected components (0 for no
-#' observations)
+#' @return \code{TRUE} if the graph has at most one connected component
+#' (including no observations at all), \code{FALSE} if it has more
 #' @keywords internal
-.countRunFeatureComponents = function(run, feature) {
+.isRunFeatureDesignConnected = function(run, feature) {
     if (length(run) == 0) {
-        return(0L)
+        return(TRUE)
     }
     run_index = as.integer(factor(run))
     feature_index = as.integer(factor(feature))
@@ -426,7 +430,7 @@
         if (identical(new_run_label, run_label)) break
         run_label = new_run_label
     }
-    length(unique(run_label))
+    length(unique(run_label)) <= 1L
 }
 
 
@@ -473,7 +477,7 @@
 #' (observations and coefficients) and the number of LSQR iterations taken
 #' by every \code{.solveLeastSquares} call, plus a summary once the
 #' reweighting loop finishes - useful for seeing how LSQR scales
-#' @param lsqr_max_iterations iteration limit passed to every
+#' @param lsqr_max_iterations iteration limit (at least 1) passed to every
 #' \code{.solveLeastSquares} call (\code{NULL} uses its default)
 #'
 #' @return list with elements \code{coefficients}, \code{residuals},
@@ -481,7 +485,8 @@
 #' \code{converged} (named to match the corresponding \code{MASS::rlm}
 #' fields). \code{converged} is \code{FALSE} if any \code{.solveLeastSquares}
 #' call stops without a solution (see \code{.isLeastSquaresFailure}); the
-#' reweighting loop stops at that point.
+#' reweighting loop stops at that point and the returned fields describe the
+#' last successful fit.
 #' @importFrom MASS psi.huber
 #' @importFrom stats mad pnorm dnorm
 #' @keywords internal
@@ -547,7 +552,6 @@
                                       sqrt(weights) * log2inty,
                                       num_coefficients,
                                       max_iterations = lsqr_max_iterations)
-        coefficients = lsqr_fit$solution
         total_lsqr_iterations = total_lsqr_iterations + lsqr_fit$iterations
         if (verbose) {
             message(sprintf(
@@ -555,10 +559,14 @@
                 iteration, num_observations, num_coefficients,
                 lsqr_fit$iterations, lsqr_fit$stop_reason))
         }
+        # Stop before taking the failed solution, so the returned
+        # coefficients, fitted values and residuals all describe the last
+        # successful fit.
         if (.isLeastSquaresFailure(lsqr_fit$stop_reason)) {
             converged = FALSE
             break
         }
+        coefficients = lsqr_fit$solution
         fitted = design$multiply(coefficients)
         residuals = log2inty - fitted
 
