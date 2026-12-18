@@ -192,3 +192,72 @@ expect_true(
     info = paste("the conjugate gradient iteration count should be",
                  "non-negative for every Newton iteration")
 )
+
+# Sparse design matrix in the CG fit ------------------------------------------
+# .fitSurvivalCG builds its design matrix with Matrix::sparse.model.matrix so
+# the Hessian crossprod is cheap regardless of BLAS. These tests pin that the
+# sparse path matches the dense one and that columns line up with
+# model.matrix, which predict.survreg uses on new data.
+
+for (is_labeled in c(FALSE, TRUE)) {
+    sparse_case_input <- make_survival_input(
+        number_of_features = 4, number_of_runs = 6, is_labeled = is_labeled,
+        censored_fraction = 0.2)
+    sparse_case_frame <- model.frame(
+        MSstats:::.buildAFTFormula(sparse_case_input), data = sparse_case_input)
+    sparse_case_terms <- attr(sparse_case_frame, "terms")
+    dense_design <- model.matrix(sparse_case_terms, sparse_case_frame)
+    sparse_design <- Matrix::sparse.model.matrix(
+        sparse_case_terms, sparse_case_frame)
+    label_info <- paste0("is_labeled = ", is_labeled)
+
+    expect_identical(
+        colnames(sparse_design), colnames(dense_design),
+        info = paste("sparse.model.matrix columns should match model.matrix,",
+                     "so predict.survreg lines up with the coefficients;",
+                     label_info))
+    expect_equal(
+        as.vector(as.matrix(sparse_design)), as.vector(dense_design),
+        info = paste("sparse and dense design matrices should hold the same",
+                     "values;", label_info))
+
+    sparse_case_response <- model.response(sparse_case_frame)
+    set.seed(7)
+    sparse_case_coefficients <- rnorm(ncol(dense_design), sd = 0.1)
+    dense_derivatives <- MSstats:::.evaluateAFTLogLikelihood(
+        dense_design, sparse_case_coefficients, log(0.5),
+        sparse_case_response[, 1], sparse_case_response[, 2])
+    sparse_derivatives <- MSstats:::.evaluateAFTLogLikelihood(
+        sparse_design, sparse_case_coefficients, log(0.5),
+        sparse_case_response[, 1], sparse_case_response[, 2])
+    expect_equal(sparse_derivatives, dense_derivatives,
+                 info = paste("log-likelihood derivatives should not depend",
+                              "on the design matrix class;", label_info))
+
+    dense_hessian <- MSstats:::.buildAFTNegativeHessian(
+        dense_design, dense_derivatives)
+    sparse_hessian <- MSstats:::.buildAFTNegativeHessian(
+        sparse_design, dense_derivatives)
+    expect_true(is.matrix(sparse_hessian) && is.numeric(sparse_hessian),
+                info = paste("negative Hessian from a sparse design should be",
+                             "a plain dense matrix for .cgSolve;", label_info))
+    expect_equal(unname(sparse_hessian), unname(dense_hessian),
+                 info = paste("negative Hessian should match between sparse",
+                              "and dense designs;", label_info))
+    expect_equal(
+        MSstats:::.buildAFTGradient(sparse_design, dense_derivatives),
+        MSstats:::.buildAFTGradient(dense_design, dense_derivatives),
+        info = paste("gradient should match between sparse and dense",
+                     "designs;", label_info))
+    sparse_gauss_newton <- MSstats:::.buildGaussNewtonApproximation(
+        sparse_design, dense_derivatives)
+    expect_true(is.matrix(sparse_gauss_newton),
+                info = paste("Gauss-Newton approximation from a sparse design",
+                             "should be a plain dense matrix;", label_info))
+    expect_equal(
+        unname(sparse_gauss_newton),
+        unname(MSstats:::.buildGaussNewtonApproximation(
+            dense_design, dense_derivatives)),
+        info = paste("Gauss-Newton approximation should match between sparse",
+                     "and dense designs;", label_info))
+}

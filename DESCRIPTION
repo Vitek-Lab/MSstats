@@ -41,7 +41,8 @@ Imports:
     rlang,
     matter,
     BiocParallel,
-    RhpcBLASctl
+    RhpcBLASctl,
+    Matrix
 Suggests: 
     BiocStyle,
     knitr,
