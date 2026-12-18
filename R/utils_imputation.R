@@ -225,7 +225,8 @@
 #' Evaluate the Gaussian AFT log-likelihood and derivatives at a
 #' parameter guess
 #'
-#' @param design_matrix model matrix of the AFT fit.
+#' @param design_matrix model matrix of the AFT fit (dense or a sparse
+#' \code{Matrix}).
 #' @param coefficients current regression coefficients.
 #' @param log_scale current log of the scale parameter.
 #' @param observed_value observed (or censoring-threshold) values.
@@ -240,7 +241,7 @@
                                      log_scale, observed_value,
                                      exact_indicator) {
     .aftGaussianDerivatives(
-        drop(design_matrix %*% coefficients), log_scale,
+        as.vector(design_matrix %*% coefficients), log_scale,
         observed_value, exact_indicator)
 }
 
@@ -255,27 +256,34 @@
 #' @keywords internal
 #' @noRd
 .buildAFTGradient = function(design_matrix, derivatives) {
-    c(as.vector(crossprod(
+    c(as.vector(Matrix::crossprod(
           design_matrix, derivatives$gradient_wrt_linear_predictor)),
       sum(derivatives$gradient_wrt_log_scale))
 }
 
 #' Assemble the negative Hessian of the AFT log-likelihood
 #'
-#' @param design_matrix model matrix of the AFT fit.
+#' The regression block X' W X costs n * p^2 with a dense X, and with
+#' reference BLAS it dominates the CG fit. Passing a sparse X (each row
+#' of a FEATURE + RUN design has about 3 nonzeros) makes it roughly
+#' linear in n. Uses \code{Matrix::crossprod} explicitly because base
+#' \code{crossprod} only dispatches to S4 methods from R 4.4 on.
+#'
+#' @param design_matrix model matrix of the AFT fit (dense or a sparse
+#' \code{Matrix}).
 #' @param derivatives output of \code{.aftGaussianDerivatives}.
 #'
-#' @return negative Hessian of the log-likelihood over the regression
-#' coefficients and the log scale.
+#' @return dense negative Hessian of the log-likelihood over the
+#' regression coefficients and the log scale.
 #'
 #' @keywords internal
 #' @noRd
 .buildAFTNegativeHessian = function(design_matrix, derivatives) {
-    regression_block = -crossprod(
+    regression_block = -as.matrix(Matrix::crossprod(
         design_matrix,
-        design_matrix * derivatives$second_derivative_wrt_linear_predictor)
+        design_matrix * derivatives$second_derivative_wrt_linear_predictor))
     cross_block = -as.vector(
-        crossprod(design_matrix, derivatives$cross_derivative))
+        Matrix::crossprod(design_matrix, derivatives$cross_derivative))
     scale_block = -sum(derivatives$second_derivative_wrt_log_scale)
     rbind(cbind(regression_block, cross_block),
           c(cross_block, scale_block))
@@ -303,10 +311,12 @@
 #'
 #' A fallback when the negative Hessian is not positive definite.
 #'
-#' @param design_matrix model matrix of the AFT fit.
+#' @param design_matrix model matrix of the AFT fit (dense or a sparse
+#' \code{Matrix}).
 #' @param derivatives output of \code{.aftGaussianDerivatives}.
 #'
-#' @return crossproduct of the per-observation gradient contributions.
+#' @return dense crossproduct of the per-observation gradient
+#' contributions.
 #'
 #' @keywords internal
 #' @noRd
@@ -314,7 +324,7 @@
     per_observation_gradient_contributions = cbind(
         design_matrix * derivatives$gradient_wrt_linear_predictor,
         derivatives$gradient_wrt_log_scale)
-    crossprod(per_observation_gradient_contributions)
+    as.matrix(Matrix::crossprod(per_observation_gradient_contributions))
 }
 
 #' Run \code{.cgSolve} with its "not positive definite" warning muffled
@@ -490,7 +500,10 @@
                            verbose = FALSE) {
     model_frame = model.frame(.buildAFTFormula(input), data = input)
     model_terms = attr(model_frame, "terms")
-    design_matrix = model.matrix(model_terms, model_frame)
+    # Sparse: a FEATURE + RUN design has ~3 nonzeros per row, so the
+    # Hessian crossprod is ~linear in n instead of n * p^2 (and does not
+    # depend on which BLAS R is linked to).
+    design_matrix = Matrix::sparse.model.matrix(model_terms, model_frame)
     number_of_coefficients = ncol(design_matrix)
     number_of_parameters = number_of_coefficients + 1
     number_of_observations = nrow(design_matrix)
@@ -506,7 +519,7 @@
     observed_value = response[, 1]
     exact_indicator = response[, 2]
 
-    initial_fit = lm.fit(design_matrix, observed_value)
+    initial_fit = lm.fit(as.matrix(design_matrix), observed_value)
     coefficients = initial_fit$coefficients
     coefficients[!is.finite(coefficients)] = 0
     residual_standard_deviation = sd(initial_fit$residuals)
