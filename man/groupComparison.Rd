@@ -59,8 +59,8 @@ A list with the following components:
       }
       \item{SE}{The standard error of the log2 fold change estimate. May be `NA` when variance cannot be estimated (e.g., when only one sample per group).}
       \item{Tvalue}{The t-statistic value for the comparison. May be `NA` when variance cannot be estimated (e.g., when only one sample per group).}
-      \item{DF}{The degrees of freedom associated with the t-statistic. A value of 0 indicates that, although variance could be estimated, the total number of observations is too small to support hypothesis testing.}
-      \item{pvalue}{The p-value for the statistical test of the comparison. Applicable if degrees of freedom is greater than 0}
+      \item{DF}{Residual degrees of freedom for linear models or contrast-specific Satterthwaite degrees of freedom for mixed models. Mixed-model degrees of freedom can be fractional. If the approximation fails, both DF and pvalue are NA.}
+      \item{pvalue}{The two-sided p-value for the comparison. Testing requires positive degrees of freedom and a finite t-statistic.}
       \item{adj.pvalue}{The adjusted p-value using the Benjamini-Hochberg method for controlling the false discovery rate.}
       \item{issue}{Any issues encountered during the comparison.  NA indicates no issues. "oneConditionMissing" occurs when data for one of the conditions being compared is entirely missing for a particular protein.}
       \item{MissingPercentage}{The percentage (between 0 and 1) of missing features for a given protein across all runs. This column is included only if missing values were imputed.}

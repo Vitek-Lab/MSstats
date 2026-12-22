@@ -135,6 +135,7 @@ getSamplesInfo = function(summarization_output) {
 
 #' Choose a model type (fixed/mixed effects) and fit it for a single protein
 #' @inheritParams .fitModelSingleProtein
+#' @importFrom lmerTest as_lmerModLmerTest contest1D
 #' @keywords internal
 .fitModelForGroupComparison = function(input, repeated, 
                                        is_single_subject, has_tech_replicates) {
@@ -145,57 +146,27 @@ getSamplesInfo = function(summarization_output) {
         weight_input = NULL
     }
     
-    if (!repeated) {
-        if (!has_tech_replicates | is_single_subject) {
-            full_fit = lm(ABUNDANCE ~ GROUP, data = input, weights=weight_input)
-            df_full = full_fit[["df.residual"]]
-        } else {
-            full_fit = suppressMessages(try(
-                lme4::lmer(ABUNDANCE ~ GROUP + (1|SUBJECT), 
-                           data = input, weights=weight_input),
-                TRUE
-            ))
-            df_full = suppressMessages(try(
-                lm(ABUNDANCE ~ GROUP + SUBJECT, 
-                   data = input, weights=weight_input)$df.residual,
-                TRUE
-            ))
-        }
-    } else {
-        ## time-course
-        if (is_single_subject) {
-            full_fit = lm(ABUNDANCE ~ GROUP,
-                          data = input, weights=weight_input)
-            df_full = full_fit$df.residual
-        } else {
-            ## no single subject
-            if (!has_tech_replicates) {
-                full_fit = suppressMessages(try(
-                    lme4::lmer(ABUNDANCE ~ GROUP + (1|SUBJECT), 
-                               data = input, weights=weight_input),
-                    TRUE
-                ))
-                df_full = suppressMessages(try(
-                    lm(ABUNDANCE ~ GROUP + SUBJECT, 
-                       data = input, weights=weight_input)$df.residual,
-                    TRUE))
-            } else {
-                full_fit = suppressMessages(try(
-                    lme4::lmer(
-                        ABUNDANCE ~ GROUP + (1|SUBJECT) + (1|GROUP:SUBJECT),
-                        data = input, weights=weight_input),
-                    TRUE
-                ))
-                df_full = suppressMessages(try(
-                    lm(ABUNDANCE ~ GROUP + SUBJECT + GROUP:SUBJECT,
-                       data = input, weights=weight_input)$df.residual,
-                    TRUE
-                ))
-            }
-        }
+    if (is_single_subject || (!repeated && !has_tech_replicates)) {
+        full_fit = lm(ABUNDANCE ~ GROUP, data = input, weights = weight_input)
+        return(list(full_fit = full_fit, df_full = full_fit$df.residual))
     }
-    list(full_fit = full_fit,
-         df_full = df_full)
+
+    if (repeated && has_tech_replicates) {
+        full_fit = suppressMessages(lme4::lmer(
+            ABUNDANCE ~ GROUP + (1|SUBJECT) + (1|GROUP:SUBJECT),
+            data = input, weights = weight_input
+        ))
+    } else {
+        full_fit = suppressMessages(lme4::lmer(
+            ABUNDANCE ~ GROUP + (1|SUBJECT), data = input, weights = weight_input
+        ))
+    }
+
+    # lmerTest re-evaluates the call to build the deviance function. Do this
+    # once per protein while input and weight_input are both in scope.
+    list(full_fit = full_fit, df_full = NA_real_,
+         df_fit = tryCatch(lmerTest::as_lmerModLmerTest(full_fit),
+                           error = function(e) NULL))
 }
 
 
@@ -280,7 +251,7 @@ getSamplesInfo = function(summarization_output) {
                               groups, protein) {
     empty_conditions = setdiff(groups, unique(input$GROUP))
     parameters = .getModelParameters(fitted_model)
-    fit = fitted_model[["full_fit"]]
+    fit = fitted_model[["df_fit"]]
     coefs = parameters$cf[, 1]
     
     all_comparisons = vector("list", nrow(contrast_matrix))
@@ -352,6 +323,15 @@ getSamplesInfo = function(summarization_output) {
                                  parameters, protein, coefs) {
     groups = sort(groups)
     contrast_values = .getContrast(input, contrast, coefs, groups)
+    if (!is.null(fit)) {
+        # contest1D expects the contrast in the fitted coefficient order.
+        L = contrast_values[rownames(parameters$cf)]
+        df = tryCatch(lmerTest::contest1D(fit, L, ddf = "Satterthwaite")$df,
+                      error = function(e) NA_real_)
+        if (is.finite(df) && df > 0) {
+            parameters$df = df
+        }
+    }
     parameters$cf = parameters$cf[names(contrast_values), , drop = FALSE]
     parameters$vcv = parameters$vcv[names(contrast_values), names(contrast_values)]
     result = get_estimable_fixed_random(parameters, contrast_values)

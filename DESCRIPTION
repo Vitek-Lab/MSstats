@@ -23,6 +23,7 @@ Imports:
     htmltools,
     limma,
     lme4,
+    lmerTest (>= 3.2-1),
     preprocessCore,
     survival,
     utils,
