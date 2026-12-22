@@ -13,9 +13,12 @@ List get_estimable_fixed_random(const List& parameters, const arma::vec& contras
     arma::mat vcv_m = as<arma::mat>(vcv);
     arma::mat vc_square = mult(mult(contrast_m, vcv_m), trans(contrast_m));
     double vc = sqrt(vc_square(0, 0));
-    int df =  parameters["df"];
+    double df = parameters["df"];
     double tval = estimated(0, 0) / vc;
-    double prob = 2 * (1 - R::pt(fabs(tval), df, 1, 0));
+    double prob = NA_REAL;
+    if (R_finite(df) && df > 0 && R_finite(tval)) {
+        prob = 2 * R::pt(fabs(tval), df, false, false);
+    }
 
     List result = List::create(Named("logFC") = estimated(0, 0),
                                Named("SE") = vc,

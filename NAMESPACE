@@ -122,6 +122,10 @@ importFrom(htmltools,
 )
 importFrom(limma,squeezeVar)
 importFrom(lme4,lmer)
+importFrom(lmerTest,
+  as_lmerModLmerTest,
+  contest1D
+)
 importFrom(marray,maPalette)
 importFrom(matter,SnowfastParam)
 importFrom(methods,is)

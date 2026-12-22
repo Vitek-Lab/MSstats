@@ -29,8 +29,8 @@
 #'       }
 #'       \item{SE}{The standard error of the log2 fold change estimate. May be `NA` when variance cannot be estimated (e.g., when only one sample per group).}
 #'       \item{Tvalue}{The t-statistic value for the comparison. May be `NA` when variance cannot be estimated (e.g., when only one sample per group).}
-#'       \item{DF}{The degrees of freedom associated with the t-statistic. A value of 0 indicates that, although variance could be estimated, the total number of observations is too small to support hypothesis testing.}
-#'       \item{pvalue}{The p-value for the statistical test of the comparison. Applicable if degrees of freedom is greater than 0}
+#'       \item{DF}{Residual degrees of freedom for linear models or contrast-specific Satterthwaite degrees of freedom for mixed models. Mixed-model degrees of freedom can be fractional. If the approximation fails, both DF and pvalue are NA.}
+#'       \item{pvalue}{The two-sided p-value for the comparison. Testing requires positive degrees of freedom and a finite t-statistic.}
 #'       \item{adj.pvalue}{The adjusted p-value using the Benjamini-Hochberg method for controlling the false discovery rate.}
 #'       \item{issue}{Any issues encountered during the comparison.  NA indicates no issues. "oneConditionMissing" occurs when data for one of the conditions being compared is entirely missing for a particular protein.}
 #'       \item{MissingPercentage}{The percentage (between 0 and 1) of missing features for a given protein across all runs. This column is included only if missing values were imputed.}
@@ -229,6 +229,19 @@ MSstatsGroupComparisonOutput = function(input, summarization_output, log_base = 
     comparisons = lapply(input, function(x) x[[2]])
     fitted_models = lapply(input, function(x) x[[3]])
     comparisons = data.table::rbindlist(comparisons, fill = TRUE)
+    missing_df = is.finite(comparisons$Tvalue) & is.na(comparisons$DF)
+    if (any(missing_df)) {
+        msg = paste0(
+            "Satterthwaite degrees of freedom could not be computed for ",
+            sum(missing_df), " contrast(s) across ",
+            length(unique(comparisons$Protein[missing_df])),
+            " protein(s); DF, pvalue, and adj.pvalue are set to NA."
+        )
+        if (is.function(getOption("MSstatsLog"))) {
+            getOption("MSstatsLog")("WARN", msg)
+        }
+        warning(msg, call. = FALSE)
+    }
     comparisons[, adj.pvalue := p.adjust(pvalue, method = "BH"),
                 by = "Label"]
     logFC_colname = paste0("log", log_base, "FC")
